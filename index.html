@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>El Repartidor Exprés</title>
+    <meta
+      name="description"
+      content="Juego arcade 3D de parkour urbano en azoteas. Corre entre carriles, salta abismos y obstáculos, deslízate bajo tuberías y completa entregas contrarreloj."
+    />
+    <meta property="og:title" content="El Repartidor Exprés" />
+    <meta
+      property="og:description"
+      content="Juego arcade 3D de parkour urbano en azoteas. Corre entre carriles, salta abismos y obstáculos, deslízate bajo tuberías y completa entregas contrarreloj."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Metadatos PWA e iOS Safari -->
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Repartidor" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="./icons/icon-192.png"
+    />
+
+    <link rel="stylesheet" href="./style.css" />
+
+    <!-- Import Map para resolver módulos internos de Three.js desde CDN -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Lienzo 3D a pantalla completa -->
+    <canvas
+      id="game-canvas"
+      aria-label="Escenario 3D de El Repartidor Exprés"
+    ></canvas>
+
+    <!-- Velo atmosférico y relámpagos controlados por el motor climático 3D -->
+    <div id="weather-overlay" class="weather-overlay" aria-hidden="true"></div>
+
+    <!-- Capa HUD minimalista durante la partida -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-cluster hud-left">
+        <div class="stat-card stat-timer" id="timer-card">
+          <svg
+            class="stat-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2.5 1.5" stroke-linecap="round" />
+            <path d="M9.5 2h5" stroke-linecap="round" />
+          </svg>
+          <div class="stat-text">
+            <span class="stat-label">TIEMPO</span>
+            <span class="stat-value" id="hud-time">30.0s</span>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <svg
+            class="stat-icon icon-gold"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" stroke-linejoin="round" />
+            <path d="M3.3 7.3L12 12l8.7-4.7M12 22V12" stroke-linejoin="round" />
+          </svg>
+          <div class="stat-text">
+            <span class="stat-label">ENTREGAS</span>
+            <span class="stat-value" id="hud-deliveries">0</span>
+          </div>
+        </div>
+
+        <div class="stat-card stat-combo combo-idle" id="combo-card">
+          <svg
+            class="stat-icon icon-combo"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="8" />
+            <circle cx="12" cy="12" r="3.5" />
+          </svg>
+          <div class="stat-text">
+            <span class="stat-label">COMBO</span>
+            <span class="stat-value combo-value" id="hud-combo">0</span>
+          </div>
+        </div>
+
+        <div class="stat-card stat-world" id="world-card">
+          <div class="stat-text">
+            <span class="stat-label" id="hud-level">NIVEL 1</span>
+            <span class="stat-value stat-world-name" id="hud-world"
+              >AZOTEAS</span
+            >
+            <span class="world-weather" id="hud-weather">DESPEJADO</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-cluster hud-right">
+        <div class="stat-card hud-player-card">
+          <span
+            class="avatar-mini"
+            id="hud-avatar-dot"
+            aria-hidden="true"
+          ></span>
+          <div class="stat-text stat-align-right">
+            <span class="stat-label" id="hud-player-name">REPARTIDOR</span>
+            <span class="stat-value" id="hud-score">0</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button
+            id="btn-mute"
+            class="icon-btn"
+            type="button"
+            aria-label="Silenciar o activar audio"
+            title="Audio (M)"
+          >
+            <svg
+              id="icon-sound-on"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+            >
+              <path d="M11 5L6 9H2v6h4l5 4V5z" stroke-linejoin="round" />
+              <path
+                d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"
+                stroke-linecap="round"
+              />
+            </svg>
+            <svg
+              id="icon-sound-off"
+              class="hidden"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+            >
+              <path d="M11 5L6 9H2v6h4l5 4V5z" stroke-linejoin="round" />
+              <path d="M22 9l-6 6M16 9l6 6" stroke-linecap="round" />
+            </svg>
+          </button>
+
+          <button
+            id="btn-pause"
+            class="icon-btn"
+            type="button"
+            aria-label="Pausar juego"
+            title="Pausa (Esc)"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1.2" />
+              <rect x="14" y="5" width="4" height="14" rx="1.2" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Marcador compacto en vivo para competencia en línea (2 equipos) -->
+    <div id="online-hud" class="online-hud hidden" aria-live="polite">
+      <div class="online-team-chip team-1" id="online-hud-t1">
+        <span class="online-team-label">EQ. 1</span>
+        <span class="online-team-alive" id="online-hud-t1-alive">0/0</span>
+        <span class="online-team-pts" id="online-hud-t1-pts">0</span>
+      </div>
+      <span class="online-vs-sep" aria-hidden="true">VS</span>
+      <div class="online-team-chip team-2" id="online-hud-t2">
+        <span class="online-team-label">EQ. 2</span>
+        <span class="online-team-alive" id="online-hud-t2-alive">0/0</span>
+        <span class="online-team-pts" id="online-hud-t2-pts">0</span>
+      </div>
+    </div>
+
+    <!-- Indicadores de Power-Ups temporales activos (Escudo e Imán) -->
+    <div id="powerup-hud" class="powerup-hud hidden" aria-live="polite">
+      <div id="pw-shield" class="pw-card pw-shield hidden">
+        <div class="pw-icon">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <div class="pw-info">
+          <div class="pw-top">
+            <span class="pw-name">ESCUDO</span>
+            <span class="pw-time" id="pw-shield-time">7.0s</span>
+          </div>
+          <div class="pw-track">
+            <div class="pw-fill" id="pw-shield-bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="pw-magnet" class="pw-card pw-magnet hidden">
+        <div class="pw-icon">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            aria-hidden="true"
+          >
+            <path d="M6 4v7a6 6 0 0012 0V4" stroke-linecap="round" />
+            <path d="M4 4h4M16 4h4" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="pw-info">
+          <div class="pw-top">
+            <span class="pw-name">IMÁN</span>
+            <span class="pw-time" id="pw-magnet-time">8.5s</span>
+          </div>
+          <div class="pw-track">
+            <div class="pw-fill" id="pw-magnet-bar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mensajes flotantes de recompensa (+5s, +1 Entrega) -->
+    <div id="toast-layer" class="toast-layer" aria-hidden="true"></div>
+
+    <!-- Alertas de eliminación en competencia en línea -->
+    <div
+      id="online-elim-layer"
+      class="online-elim-layer"
+      aria-live="assertive"
+    ></div>
+
+    <!-- Cuenta regresiva de inicio sincronizado en línea -->
+    <div
+      id="online-countdown"
+      class="online-countdown hidden"
+      aria-live="assertive"
+    >
+      <span class="countdown-label">PREPARADOS</span>
+      <span class="countdown-num" id="online-countdown-num">3</span>
+    </div>
+
+    <!-- Notificaciones tipo badge para hitos y rachas desbloqueadas -->
+    <div
+      id="badge-layer"
+      class="badge-layer"
+      aria-live="polite"
+      aria-hidden="true"
+    ></div>
+
+    <!-- Indicador discreto de modo sin conexión -->
+    <div id="offline-banner" class="offline-banner hidden" role="status">
+      Modo sin conexión activo
+    </div>
+
+    <!-- Pantalla de Inicio -->
+    <main id="screen-start" class="overlay-screen">
+      <div class="start-shell">
+        <div class="brand-header">
+          <!-- Logotipo SVG artesanal del juego -->
+          <svg
+            class="title-lockup"
+            viewBox="0 0 380 112"
+            role="img"
+            aria-label="El Repartidor Exprés"
+          >
+            <defs>
+              <linearGradient id="badgeGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#facc15" />
+                <stop offset="100%" stop-color="#f97316" />
+              </linearGradient>
+            </defs>
+            <rect
+              x="4"
+              y="14"
+              width="64"
+              height="64"
+              rx="16"
+              fill="url(#badgeGrad)"
+            />
+            <path d="M40 24L22 48h14l-5 20 20-26H37l3-18z" fill="#0f172a" />
+            <text
+              x="84"
+              y="34"
+              fill="#facc15"
+              font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+              font-size="14"
+              font-weight="800"
+              letter-spacing="3"
+            >
+              PARKOUR URBANO 3D
+            </text>
+            <text
+              x="82"
+              y="68"
+              fill="#f8fafc"
+              font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+              font-size="33"
+              font-weight="900"
+              letter-spacing="-0.8"
+            >
+              EL REPARTIDOR
+            </text>
+            <text
+              x="82"
+              y="98"
+              fill="#38bdf8"
+              font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+              font-size="24"
+              font-weight="900"
+              letter-spacing="4"
+            >
+              EXPRÉS
+            </text>
+          </svg>
+        </div>
+
+        <div class="start-panel">
+          <div class="start-col-setup">
+            <!-- Nombre del jugador -->
+            <div class="player-setup">
+              <label class="field-label" for="input-player-name"
+                >TU NOMBRE DE REPARTIDOR</label
+              >
+              <div class="name-input-wrap">
+                <input
+                  id="input-player-name"
+                  class="name-input"
+                  type="text"
+                  maxlength="16"
+                  placeholder="Ej. Carlos, Sofía..."
+                  autocomplete="nickname"
+                />
+                <span class="record-pill" id="start-highscore">0 PTS</span>
+              </div>
+            </div>
+
+            <!-- Selector de Personajes 3D -->
+            <div class="avatar-setup">
+              <span class="field-label">ELIGE TU PERSONAJE</span>
+              <div
+                class="avatar-grid"
+                id="avatar-selector"
+                role="radiogroup"
+                aria-label="Selector de personaje"
+              >
+                <button
+                  class="avatar-option active"
+                  type="button"
+                  data-avatar="rayo"
+                  aria-checked="true"
+                >
+                  <span
+                    class="avatar-swatch"
+                    style="--c1: #0284c7; --c2: #facc15"
+                  >
+                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                      <path d="M7 35c1-6 5-9 11-9s10 3 11 9z" fill="#0284c7" />
+                      <path
+                        d="M13 27l5 4 5-4"
+                        fill="none"
+                        stroke="#facc15"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                      <circle cx="18" cy="17" r="7" fill="#f1c27d" />
+                      <path
+                        d="M11 14c0-4.5 3-7 7-7s7 2.5 7 7z"
+                        fill="#f97316"
+                      />
+                      <path
+                        d="M11 13.5h15.5c1 0 1.5 1.2.4 1.6l-4.9.4H11z"
+                        fill="#ea580c"
+                      />
+                      <rect
+                        x="13"
+                        y="15.5"
+                        width="4.2"
+                        height="2.6"
+                        rx="1"
+                        fill="#0f172a"
+                      />
+                      <rect
+                        x="18.8"
+                        y="15.5"
+                        width="4.2"
+                        height="2.6"
+                        rx="1"
+                        fill="#0f172a"
+                      />
+                      <path
+                        d="M16.2 20.5c1.1.9 2.5.9 3.6 0"
+                        fill="none"
+                        stroke="#7c2d12"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <span class="avatar-name">Rayo</span>
+                </button>
+                <button
+                  class="avatar-option"
+                  type="button"
+                  data-avatar="neon"
+                  aria-checked="false"
+                >
+                  <span
+                    class="avatar-swatch"
+                    style="--c1: #6d28d9; --c2: #22d3ee"
+                  >
+                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                      <path d="M7 35c1-6 5-9 11-9s10 3 11 9z" fill="#6d28d9" />
+                      <path
+                        d="M12 27l6 5 6-5"
+                        fill="none"
+                        stroke="#22d3ee"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                      <path
+                        d="M10 17c0-6 3.5-10 8-10s8 4 8 10v5h-3v-4H13v4h-3z"
+                        fill="#a855f7"
+                      />
+                      <circle cx="18" cy="17.5" r="6.5" fill="#fad4c0" />
+                      <path
+                        d="M10.5 15c0-4.5 3.5-7.5 7.5-7.5s7.5 3 7.5 7.5c-2.5-2-5-2.5-7.5-2.5S13 13 10.5 15z"
+                        fill="#9333ea"
+                      />
+                      <rect
+                        x="12"
+                        y="14.5"
+                        width="12"
+                        height="4"
+                        rx="2"
+                        fill="#0f172a"
+                        stroke="#22d3ee"
+                        stroke-width="1.2"
+                      />
+                      <circle cx="10.2" cy="17" r="2.2" fill="#e879f9" />
+                      <circle cx="25.8" cy="17" r="2.2" fill="#e879f9" />
+                    </svg>
+                  </span>
+                  <span class="avatar-name">Neón</span>
+                </button>
+                <button
+                  class="avatar-option"
+                  type="button"
+                  data-avatar="eco"
+                  aria-checked="false"
+                >
+                  <span
+                    class="avatar-swatch"
+                    style="--c1: #059669; --c2: #a3e635"
+                  >
+                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                      <path d="M7 35c1-6 5-9 11-9s10 3 11 9z" fill="#059669" />
+                      <path
+                        d="M13 27l5 4 5-4"
+                        fill="none"
+                        stroke="#a3e635"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                      <circle cx="18" cy="17.5" r="6.8" fill="#d69662" />
+                      <path
+                        d="M10.5 15c0-4.5 3.2-7.8 7.5-7.8s7.5 3.3 7.5 7.8c-1.5-1.5-13.5-1.5-15 0z"
+                        fill="#1c1917"
+                      />
+                      <rect
+                        x="11"
+                        y="12.2"
+                        width="14"
+                        height="3"
+                        rx="1.4"
+                        fill="#a3e635"
+                      />
+                      <rect
+                        x="13"
+                        y="10.5"
+                        width="4"
+                        height="2.4"
+                        rx="1"
+                        fill="#facc15"
+                      />
+                      <rect
+                        x="19"
+                        y="10.5"
+                        width="4"
+                        height="2.4"
+                        rx="1"
+                        fill="#facc15"
+                      />
+                      <circle cx="15.4" cy="17.5" r="1.2" fill="#1c1917" />
+                      <circle cx="20.6" cy="17.5" r="1.2" fill="#1c1917" />
+                      <path
+                        d="M16 20.8c1.2 1 2.8 1 4 0"
+                        fill="none"
+                        stroke="#451a03"
+                        stroke-width="1.3"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <span class="avatar-name">Eco</span>
+                </button>
+                <button
+                  class="avatar-option"
+                  type="button"
+                  data-avatar="fuego"
+                  aria-checked="false"
+                >
+                  <span
+                    class="avatar-swatch"
+                    style="--c1: #dc2626; --c2: #fbbf24"
+                  >
+                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                      <path d="M7 35c1-6 5-9 11-9s10 3 11 9z" fill="#dc2626" />
+                      <path d="M13 27h10l-2 3h-6z" fill="#fbbf24" />
+                      <circle cx="18" cy="16.5" r="8" fill="#1e293b" />
+                      <path d="M16.5 8.5h3v4.5h-3z" fill="#fbbf24" />
+                      <path
+                        d="M11.5 15.2c0-1.2 1-2.2 2.2-2.2h8.6c1.2 0 2.2 1 2.2 2.2v1.6c0 1.4-1.1 2.5-2.5 2.5h-8c-1.4 0-2.5-1.1-2.5-2.5z"
+                        fill="#f97316"
+                      />
+                      <path
+                        d="M13 15h10v1.6H13z"
+                        fill="#fef08a"
+                        opacity="0.65"
+                      />
+                    </svg>
+                  </span>
+                  <span class="avatar-name">Turbo</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Selector de Mundo / Nivel Inicial -->
+            <div class="world-setup">
+              <span class="field-label">MUNDO Y NIVEL INICIAL</span>
+              <div
+                class="world-grid"
+                id="world-selector"
+                role="radiogroup"
+                aria-label="Selector de mundo"
+              >
+                <button
+                  class="world-option active"
+                  type="button"
+                  data-world="tour"
+                  aria-checked="true"
+                >
+                  <span class="world-tag">N1-8</span>
+                  <span class="world-name">Tour Mundial</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="ciudad"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N1</span>
+                  <span class="world-name">Azoteas</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="desierto"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N2</span>
+                  <span class="world-name">Desierto</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="trenes"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N3</span>
+                  <span class="world-name">Trenes</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="autopista"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N4</span>
+                  <span class="world-name">Buses/Autos</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="aeropuerto"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N5</span>
+                  <span class="world-name">Aeropuerto</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="puerto"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N6</span>
+                  <span class="world-name">Puerto</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="nieve"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N7</span>
+                  <span class="world-name">Glaciar</span>
+                </button>
+                <button
+                  class="world-option"
+                  type="button"
+                  data-world="neon"
+                  aria-checked="false"
+                >
+                  <span class="world-tag">N8</span>
+                  <span class="world-name">Cyber Neón</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Selector de Dificultad -->
+            <div class="difficulty-setup">
+              <span class="field-label">DIFICULTAD</span>
+              <div
+                class="difficulty-grid"
+                id="difficulty-selector"
+                role="radiogroup"
+                aria-label="Selector de dificultad"
+              >
+                <button
+                  class="diff-option"
+                  type="button"
+                  data-difficulty="facil"
+                  aria-checked="false"
+                >
+                  <span class="diff-title">Fácil</span>
+                  <span class="diff-meta">13.8 m/s · Menos</span>
+                </button>
+                <button
+                  class="diff-option active"
+                  type="button"
+                  data-difficulty="normal"
+                  aria-checked="true"
+                >
+                  <span class="diff-title">Normal</span>
+                  <span class="diff-meta">16.5 m/s · Media</span>
+                </button>
+                <button
+                  class="diff-option"
+                  type="button"
+                  data-difficulty="experto"
+                  aria-checked="false"
+                >
+                  <span class="diff-title">Experto</span>
+                  <span class="diff-meta">20.5 m/s · Densa</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="start-col-actions">
+            <div class="cta-stack">
+              <button id="btn-start" class="btn-primary" type="button">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5.14v14l11-7-11-7z" />
+                </svg>
+                INICIAR REPARTO (SOLO)
+              </button>
+
+              <div class="online-entry-box">
+                <span class="field-label"
+                  >MULTIJUGADOR EN LÍNEA (2 EQUIPOS · MÁX. 8 C/U)</span
+                >
+                <div class="cta-row">
+                  <button
+                    id="btn-online-host"
+                    class="btn-online-host"
+                    type="button"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M12 2l7 4v6c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-4z"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M9 12l2 2 4-4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    CREAR SALA (ADMIN)
+                  </button>
+                  <button
+                    id="btn-online-join"
+                    class="btn-online-join"
+                    type="button"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    UNIRSE CON CÓDIGO
+                  </button>
+                </div>
+              </div>
+
+              <div class="cta-row">
+                <button id="btn-rules" class="btn-secondary" type="button">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path
+                      d="M9.5 9a2.5 2.5 0 015 .6c0 1.6-2.5 2.1-2.5 3.6"
+                      stroke-linecap="round"
+                    />
+                    <circle
+                      cx="12"
+                      cy="17.2"
+                      r="1"
+                      fill="currentColor"
+                      stroke="none"
+                    />
+                  </svg>
+                  REGLAS
+                </button>
+
+                <button id="btn-ranking" class="btn-secondary" type="button">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z"
+                      stroke-linejoin="round"
+                    />
+                    <path
+                      d="M7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  PUNTOS
+                </button>
+              </div>
+              <div class="cta-row">
+                <button
+                  id="btn-install"
+                  class="btn-install hidden"
+                  type="button"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 16v2a3 3 0 003 3h10a3 3 0 003-3v-2M12 4v11m0 0l-4-4m4 4l4-4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span id="btn-install-label">APP</span>
+                </button>
+              </div>
+            </div>
+
+            <p class="controls-hint">
+              PC: A/D o Flechas · W/Espacio Saltar · S Deslizar &nbsp;|&nbsp;
+              Móvil: Desliza o Toca
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Pantalla de Pausa -->
+    <section
+      id="screen-pause"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card">
+        <p class="modal-eyebrow">TURNO EN PAUSA</p>
+        <h2 class="modal-title">Respirando en la azotea</h2>
+        <div class="cta-stack">
+          <button id="btn-resume" class="btn-primary" type="button">
+            CONTINUAR
+          </button>
+          <button id="btn-rules-pause" class="btn-secondary" type="button">
+            VER REGLAS
+          </button>
+          <button id="btn-restart-pause" class="btn-secondary" type="button">
+            REINICIAR CARRERA
+          </button>
+          <button
+            id="btn-leave-pause"
+            class="btn-secondary hidden"
+            type="button"
+          >
+            ABANDONAR SALA
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pantalla de Game Over -->
+    <section
+      id="screen-gameover"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card">
+        <p class="modal-eyebrow" id="gameover-reason">TIEMPO AGOTADO</p>
+        <h2 class="modal-title">FIN DEL REPARTO</h2>
+
+        <div class="over-meta-row">
+          <div class="over-player-pill">
+            <span
+              class="avatar-mini"
+              id="over-avatar-dot"
+              aria-hidden="true"
+            ></span>
+            <span id="over-player-name">REPARTIDOR</span>
+          </div>
+          <span class="over-world-pill" id="over-world-badge"
+            >NIVEL 1 · AZOTEAS</span
+          >
+        </div>
+
+        <div id="new-record-badge" class="new-record hidden">
+          NUEVO RÉCORD PERSONAL
+        </div>
+
+        <div class="summary-grid summary-grid-4">
+          <div class="summary-box">
+            <span class="summary-label">PUNTUACIÓN</span>
+            <span class="summary-value" id="over-score">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">ENTREGAS</span>
+            <span class="summary-value" id="over-deliveries">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">COMBO MÁX.</span>
+            <span class="summary-value accent-combo" id="over-max-combo"
+              >×0</span
+            >
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">TU RÉCORD</span>
+            <span class="summary-value accent-gold" id="over-highscore">0</span>
+          </div>
+        </div>
+
+        <div class="cta-stack">
+          <button id="btn-restart" class="btn-primary" type="button">
+            VOLVER A CORRER
+          </button>
+          <div class="cta-row">
+            <button id="btn-ranking-over" class="btn-secondary" type="button">
+              TABLA DE PUNTOS
+            </button>
+            <button id="btn-menu" class="btn-secondary" type="button">
+              MENÚ PRINCIPAL
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal de Tabla de Puntuaciones Personalizadas -->
+    <section
+      id="modal-ranking"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card modal-rules-card">
+        <p class="modal-eyebrow">CLASIFICACIÓN LOCAL</p>
+        <h2 class="modal-title">Mejores Repartidores</h2>
+
+        <div id="ranking-list" class="ranking-list"></div>
+
+        <button id="btn-close-ranking" class="btn-primary" type="button">
+          CERRAR
+        </button>
+      </div>
+    </section>
+
+    <!-- Modal de Reglas del Juego -->
+    <section
+      id="modal-rules"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card modal-rules-card">
+        <p class="modal-eyebrow">MANUAL DEL REPARTIDOR</p>
+        <h2 class="modal-title">Reglas del juego</h2>
+
+        <div class="rules-list">
+          <div class="rule-item">
+            <span class="rule-badge rule-sky">OBJETIVO</span>
+            <p>
+              Empiezas con <strong>30 segundos</strong>. Corre por las azoteas,
+              completa entregas y consigue la máxima puntuación antes de que el
+              reloj llegue a cero.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-emerald">RELOJES (+5s)</span>
+            <p>
+              Recoge los <strong>relojes verdes</strong> flotantes para sumar
+              <strong>+5 segundos</strong> al temporizador.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-gold"
+              >ENTREGAS, COMBOS Y NIVELES (+100×N · +4s)</span
+            >
+            <p>
+              Cruza los <strong>aros dorados</strong> consecutivamente sin
+              fallar ni chocar para subir tu
+              <strong>multiplicador de combo</strong> (<strong
+                >×1, ×2, ×3...</strong
+              >) y multiplicar los puntos de cada entrega. Cada
+              <strong>3 entregas</strong> subes de nivel (+4s extra) y avanzas
+              por 8 mundos:
+              <strong
+                >Azoteas, Desierto, Trenes, Buses/Autos, Aeropuerto, Puerto,
+                Glaciar y Cyber Neón</strong
+              >.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-cyan">POWER-UPS TEMPORALES</span>
+            <p>
+              Recoge el <strong>Escudo cian</strong> para volverte invulnerable
+              y destrozar obstáculos durante <strong>7s</strong>, o el
+              <strong>Imán violeta</strong> para atraer automáticamente los
+              relojes verdes cercanos durante <strong>8.5s</strong>.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-slate">CLIMA DINÁMICO</span>
+            <p>
+              En niveles avanzados el clima cambia aleatoriamente entre
+              <strong>Despejado, Lluvia suave, Niebla densa</strong> y
+              <strong>Tormenta</strong> (o tormenta de arena en el desierto),
+              reduciendo la visibilidad en el horizonte.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-orange">OBSTÁCULOS</span>
+            <p>
+              <strong>Salta</strong> sobre los aires acondicionados y muros
+              bajos; <strong>deslízate</strong> por debajo de las tuberías
+              aéreas.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-red">DERROTA</span>
+            <p>
+              La partida termina si <strong>caes al vacío</strong> entre
+              edificios, <strong>chocas</strong> contra un obstáculo o el tiempo
+              llega a <strong>0.0s</strong>.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-cyan"
+              >MODO EN LÍNEA (2 EQUIPOS · PEERJS)</span
+            >
+            <p>
+              Un <strong>Administrador (no jugador)</strong> crea la sala y
+              comparte el código. Hasta <strong>16 participantes</strong> (máx.
+              <strong>8 por equipo</strong> en Equipo 1 y Equipo 2) se unen con
+              el código y compiten en vivo. Cada eliminación se notifica al
+              instante a todos los competidores.
+            </p>
+          </div>
+          <div class="rule-item">
+            <span class="rule-badge rule-slate">CONTROLES</span>
+            <p>
+              <strong>PC:</strong> A/D o Flechas (carriles), W/↑/Espacio
+              (saltar), S/↓ (deslizar), Esc/P (pausa).<br /><strong
+                >Móvil:</strong
+              >
+              Desliza izquierda/derecha, desliza arriba o toca para saltar,
+              desliza abajo para deslizar.
+            </p>
+          </div>
+        </div>
+
+        <button id="btn-close-rules" class="btn-primary" type="button">
+          ¡ENTENDIDO, A CORRER!
+        </button>
+      </div>
+    </section>
+
+    <!-- Guía de instalación para iOS Safari -->
+    <section
+      id="modal-ios"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card">
+        <p class="modal-eyebrow">INSTALACIÓN EN IPHONE / IPAD</p>
+        <h2 class="modal-title">Añadir a pantalla de inicio</h2>
+        <ol class="ios-steps">
+          <li>
+            Toca el botón <strong>Compartir</strong> en la barra inferior o
+            superior de Safari.
+          </li>
+          <li>
+            Desliza hacia abajo y selecciona
+            <strong>Añadir a pantalla de inicio</strong>.
+          </li>
+          <li>
+            Pulsa <strong>Añadir</strong> para jugar a pantalla completa y sin
+            conexión.
+          </li>
+        </ol>
+        <button id="btn-close-ios" class="btn-primary" type="button">
+          ENTENDIDO
+        </button>
+      </div>
+    </section>
+
+    <!-- Modal de Administrador (No Jugador): Crear y Supervisar Sala PeerJS -->
+    <section
+      id="modal-online-host"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card modal-online-card">
+        <div class="online-modal-head">
+          <div>
+            <p class="modal-eyebrow">ADMINISTRADOR DE SALA · NO JUGADOR</p>
+            <h2 class="modal-title">Centro de Competencia</h2>
+          </div>
+          <span class="online-status-text" id="host-status-text"
+            >Conectando...</span
+          >
+        </div>
+
+        <div class="room-code-panel">
+          <div class="room-code-info">
+            <span class="field-label">CÓDIGO DE SALA</span>
+            <span class="room-code-value" id="host-room-code">------</span>
+          </div>
+          <div class="room-code-actions">
+            <button
+              id="btn-copy-code"
+              class="btn-secondary btn-compact"
+              type="button"
+            >
+              COPIAR CÓDIGO
+            </button>
+            <button
+              id="btn-copy-link"
+              class="btn-secondary btn-compact"
+              type="button"
+            >
+              COPIAR ENLACE
+            </button>
+          </div>
+        </div>
+
+        <div id="host-settings-row" class="host-settings-row">
+          <label class="host-setting-field">
+            <span class="field-label">MUNDO INICIAL</span>
+            <select id="host-world-select" class="online-select">
+              <option value="tour">Tour Mundial (N1-8)</option>
+              <option value="ciudad">Azoteas (N1)</option>
+              <option value="desierto">Desierto (N2)</option>
+              <option value="trenes">Trenes (N3)</option>
+              <option value="autopista">Buses/Autos (N4)</option>
+              <option value="aeropuerto">Aeropuerto (N5)</option>
+              <option value="puerto">Puerto Marítimo (N6)</option>
+              <option value="nieve">Glaciar (N7)</option>
+              <option value="neon">Cyber Neón (N8)</option>
+            </select>
+          </label>
+          <label class="host-setting-field">
+            <span class="field-label">DIFICULTAD</span>
+            <select id="host-diff-select" class="online-select">
+              <option value="facil">Fácil (13.8 m/s)</option>
+              <option value="normal" selected>Normal (16.5 m/s)</option>
+              <option value="experto">Experto (20.5 m/s)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="host-winner-banner" class="online-winner-banner hidden"></div>
+
+        <div class="teams-grid">
+          <div class="team-panel team-1">
+            <div class="team-panel-head">
+              <span class="team-name">EQUIPO 1 · AZUL</span>
+              <span class="team-count" id="host-t1-count">0/8</span>
+            </div>
+            <div class="team-score-sub" id="host-t1-meta">
+              0 PTS · 0 entregas
+            </div>
+            <div id="host-t1-list" class="team-roster"></div>
+          </div>
+
+          <div class="team-panel team-2">
+            <div class="team-panel-head">
+              <span class="team-name">EQUIPO 2 · NARANJA</span>
+              <span class="team-count" id="host-t2-count">0/8</span>
+            </div>
+            <div class="team-score-sub" id="host-t2-meta">
+              0 PTS · 0 entregas
+            </div>
+            <div id="host-t2-list" class="team-roster"></div>
+          </div>
+        </div>
+
+        <div class="elim-feed-box">
+          <span class="field-label">EVENTOS Y ELIMINACIONES EN VIVO</span>
+          <div id="host-elim-feed" class="elim-feed-list"></div>
+        </div>
+
+        <div class="cta-row">
+          <button
+            id="btn-host-start"
+            class="btn-primary"
+            type="button"
+            disabled
+          >
+            INICIAR COMPETENCIA
+          </button>
+          <button
+            id="btn-host-finish"
+            class="btn-secondary hidden"
+            type="button"
+          >
+            FINALIZAR PARTIDA
+          </button>
+          <button
+            id="btn-host-rematch"
+            class="btn-primary hidden"
+            type="button"
+          >
+            NUEVA CARRERA
+          </button>
+          <button id="btn-host-close" class="btn-secondary" type="button">
+            CERRAR SALA
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal de Jugador: Unirse con Código y Elegir Equipo -->
+    <section
+      id="modal-online-join"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card modal-join-card">
+        <p class="modal-eyebrow">COMPETENCIA EN LÍNEA</p>
+        <h2 class="modal-title">Unirse a una Sala</h2>
+
+        <div class="join-form">
+          <label class="field-label" for="input-room-code"
+            >CÓDIGO DE SALA</label
+          >
+          <input
+            id="input-room-code"
+            class="name-input code-input"
+            type="text"
+            maxlength="8"
+            placeholder="EJ. K7M9P2"
+            autocomplete="off"
+            spellcheck="false"
+          />
+
+          <span class="field-label">ELIGE TU EQUIPO (MÁX. 8 POR EQUIPO)</span>
+          <div
+            class="join-team-grid"
+            id="join-team-selector"
+            role="radiogroup"
+            aria-label="Selector de equipo"
+          >
+            <button
+              class="join-team-btn team-1 active"
+              type="button"
+              data-team="1"
+              aria-checked="true"
+            >
+              <span class="join-team-title">Equipo 1</span>
+              <span class="join-team-sub">Azul · Halcones</span>
+            </button>
+            <button
+              class="join-team-btn team-2"
+              type="button"
+              data-team="2"
+              aria-checked="false"
+            >
+              <span class="join-team-title">Equipo 2</span>
+              <span class="join-team-sub">Naranja · Relámpagos</span>
+            </button>
+          </div>
+
+          <p id="join-error" class="join-error hidden" role="alert"></p>
+        </div>
+
+        <div class="cta-row">
+          <button id="btn-join-confirm" class="btn-primary" type="button">
+            UNIRSE A SALA
+          </button>
+          <button id="btn-join-cancel" class="btn-secondary" type="button">
+            VOLVER
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal de Jugador: Sala de Espera, Espectador tras Perder y Podio Final -->
+    <section
+      id="modal-online-room"
+      class="overlay-screen modal-backdrop hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="modal-card modal-online-card">
+        <div class="online-modal-head">
+          <div>
+            <p class="modal-eyebrow" id="player-room-eyebrow">SALA EN LÍNEA</p>
+            <h2 class="modal-title" id="player-room-title">Sala ------</h2>
+          </div>
+          <span class="online-status-text" id="player-room-meta"
+            >Azoteas · Normal</span
+          >
+        </div>
+
+        <div
+          id="player-online-banner"
+          class="online-winner-banner hidden"
+        ></div>
+
+        <div
+          id="player-personal-stats"
+          class="summary-grid summary-grid-4 hidden"
+        >
+          <div class="summary-box">
+            <span class="summary-label">TU PUNTUACIÓN</span>
+            <span class="summary-value" id="online-over-score">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">ENTREGAS</span>
+            <span class="summary-value" id="online-over-deliveries">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">COMBO MÁX.</span>
+            <span class="summary-value accent-combo" id="online-over-combo"
+              >×0</span
+            >
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">EQUIPO</span>
+            <span class="summary-value" id="online-over-team">EQ. 1</span>
+          </div>
+        </div>
+
+        <div class="teams-grid">
+          <div class="team-panel team-1">
+            <div class="team-panel-head">
+              <span class="team-name">EQUIPO 1 · AZUL</span>
+              <span class="team-count" id="player-t1-count">0/8</span>
+            </div>
+            <div class="team-score-sub" id="player-t1-meta">0 PTS</div>
+            <div id="player-t1-list" class="team-roster"></div>
+          </div>
+
+          <div class="team-panel team-2">
+            <div class="team-panel-head">
+              <span class="team-name">EQUIPO 2 · NARANJA</span>
+              <span class="team-count" id="player-t2-count">0/8</span>
+            </div>
+            <div class="team-score-sub" id="player-t2-meta">0 PTS</div>
+            <div id="player-t2-list" class="team-roster"></div>
+          </div>
+        </div>
+
+        <div class="online-feeds-grid">
+          <div class="elim-feed-box">
+            <span class="field-label">NOTIFICACIONES DE ELIMINACIÓN</span>
+            <div id="player-elim-feed" class="elim-feed-list"></div>
+          </div>
+
+          <div class="room-chat-box">
+            <div class="chat-box-head">
+              <span class="field-label">CHAT DE LA SALA</span>
+              <span class="chat-channel-tag">PeerJS DataChannel</span>
+            </div>
+            <div
+              id="player-chat-list"
+              class="chat-feed-list"
+              aria-live="polite"
+            ></div>
+            <form id="player-chat-form" class="chat-input-row">
+              <input
+                id="input-room-chat"
+                class="name-input chat-input"
+                type="text"
+                maxlength="140"
+                placeholder="Escribe un mensaje a la sala..."
+                autocomplete="off"
+              />
+              <button
+                id="btn-chat-send"
+                class="btn-secondary btn-compact chat-send-btn"
+                type="submit"
+              >
+                ENVIAR
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="cta-row">
+          <button id="btn-switch-team" class="btn-secondary" type="button">
+            CAMBIAR DE EQUIPO
+          </button>
+          <button id="btn-player-leave" class="btn-secondary" type="button">
+            SALIR DE LA SALA
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
