@@ -28,6 +28,7 @@
       content="black-translucent"
     />
     <meta name="apple-mobile-web-app-title" content="Repartidor" />
+    <meta http-equiv="Permissions-Policy" content="display-capture=(self)" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
@@ -1195,6 +1196,19 @@
           </div>
         </div>
 
+        <section class="screen-monitor-panel" aria-live="polite">
+          <div class="screen-monitor-head">
+            <div>
+              <span class="field-label">PANTALLAS DE LOS JUGADORES</span>
+              <span class="screen-monitor-hint">Vista en tiempo real · el jugador debe autorizarla</span>
+            </div>
+            <span id="host-screen-count" class="screen-monitor-count">0 conectadas</span>
+          </div>
+          <div id="host-screen-grid" class="screen-monitor-grid">
+            <div class="screen-monitor-empty">Las pantallas autorizadas aparecerán aquí.</div>
+          </div>
+        </section>
+
         <div class="elim-feed-box">
           <span class="field-label">EVENTOS Y ELIMINACIONES EN VIVO</span>
           <div id="host-elim-feed" class="elim-feed-list"></div>
@@ -1362,6 +1376,18 @@
             <div id="player-t2-list" class="team-roster"></div>
           </div>
         </div>
+
+        <section class="player-screen-share" aria-live="polite">
+          <div>
+            <span class="field-label">COMPARTIR MI PANTALLA</span>
+            <p id="player-screen-share-status" class="screen-share-status">
+              El administrador podrá ver tu partida cuando lo autorices.
+            </p>
+          </div>
+          <button id="btn-share-screen" class="btn-secondary btn-compact" type="button">
+            COMPARTIR PANTALLA
+          </button>
+        </section>
 
         <div class="online-feeds-grid">
           <div class="elim-feed-box">

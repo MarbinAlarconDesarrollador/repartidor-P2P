@@ -1926,6 +1926,94 @@ input:focus-visible {
   gap: 10px;
 }
 
+.screen-monitor-panel,
+.player-screen-share {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.screen-monitor-head,
+.player-screen-share {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.screen-monitor-head > div,
+.player-screen-share > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.screen-monitor-hint,
+.screen-share-status {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.screen-monitor-count {
+  flex-shrink: 0;
+  color: var(--accent-sky);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.screen-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.screen-monitor-empty {
+  grid-column: 1 / -1;
+  padding: 18px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.58);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.screen-monitor-card {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #020617;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.screen-monitor-title {
+  padding: 6px 8px;
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.screen-monitor-card video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  background: #000;
+}
+
+.screen-share-active {
+  border-color: rgba(74, 222, 128, 0.65) !important;
+  color: #86efac !important;
+}
+
 .elim-feed-box {
   display: flex;
   flex-direction: column;

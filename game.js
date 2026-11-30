@@ -450,6 +450,8 @@ const dom = {
   hostT2Meta: document.getElementById('host-t2-meta'),
   hostT2List: document.getElementById('host-t2-list'),
   hostElimFeed: document.getElementById('host-elim-feed'),
+  hostScreenGrid: document.getElementById('host-screen-grid'),
+  hostScreenCount: document.getElementById('host-screen-count'),
   btnHostStart: document.getElementById('btn-host-start'),
   btnHostFinish: document.getElementById('btn-host-finish'),
   btnHostRematch: document.getElementById('btn-host-rematch'),
@@ -485,6 +487,8 @@ const dom = {
   btnChatSend: document.getElementById('btn-chat-send'),
   btnSwitchTeam: document.getElementById('btn-switch-team'),
   btnPlayerLeave: document.getElementById('btn-player-leave'),
+  btnShareScreen: document.getElementById('btn-share-screen'),
+  playerScreenShareStatus: document.getElementById('player-screen-share-status'),
 
   btnMute: document.getElementById('btn-mute'),
   iconSoundOn: document.getElementById('icon-sound-on'),
@@ -3101,6 +3105,10 @@ class RepartidorGame {
       players: [],
       connections: new Map(),
       hostConn: null,
+      screenStream: null,
+      screenCall: null,
+      screenCalls: new Map(),
+      screenVideos: new Map(),
       myId: '',
       myTeam: 1,
       selectedJoinTeam: 1,
@@ -7028,6 +7036,9 @@ class RepartidorGame {
         this.salirDeSalaOnline('Saliste de la sala en línea');
       });
     }
+    if (dom.btnShareScreen) {
+      dom.btnShareScreen.addEventListener('click', () => this.alternarCompartirPantalla());
+    }
     if (dom.playerChatForm) {
       dom.playerChatForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -7085,6 +7096,19 @@ class RepartidorGame {
 
   limpiarSesionOnline() {
     this.limpiarTimersOnline();
+    this.detenerCompartirPantalla();
+    if (this.online.screenCalls) {
+      for (const call of this.online.screenCalls.values()) {
+        try { call.close(); } catch { /* Ignorar cierre */ }
+      }
+      this.online.screenCalls.clear();
+    }
+    if (this.online.screenVideos) this.online.screenVideos.clear();
+    if (dom.hostScreenGrid) {
+      dom.hostScreenGrid.innerHTML = '<div class="screen-monitor-empty">Las pantallas autorizadas aparecerán aquí.</div>';
+    }
+    if (dom.hostScreenCount) dom.hostScreenCount.textContent = '0 conectadas';
+    this.actualizarEstadoCompartirPantalla('El administrador podrá ver tu partida cuando lo autorices.', false);
     if (this.online.connections) {
       for (const conn of this.online.connections.values()) {
         try {
@@ -7195,6 +7219,17 @@ class RepartidorGame {
       conn.on('data', (msg) => this.hostProcesarMensaje(conn, msg));
       conn.on('close', () => this.hostDesconectarJugador(conn.peer));
       conn.on('error', () => this.hostDesconectarJugador(conn.peer));
+    });
+
+    peer.on('call', (call) => {
+      if (this.online.peer !== peer || this.online.mode !== 'host') {
+        try { call.close(); } catch { /* Ignorar */ }
+        return;
+      }
+      call.answer();
+      call.on('stream', (stream) => this.hostRecibirPantalla(call.peer, stream));
+      call.on('close', () => this.hostPerderPantalla(call.peer));
+      call.on('error', () => this.hostPerderPantalla(call.peer));
     });
 
     peer.on('error', (err) => {
@@ -7347,6 +7382,12 @@ class RepartidorGame {
       jugador.level = Math.max(1, Math.floor(Number(msg.level) || 1));
       jugador.maxCombo = Math.max(0, Math.floor(Number(msg.maxCombo) || 0));
       this.renderConsolaHost();
+      return;
+    }
+
+    if (msg.type === 'screen_share_status') {
+      jugador.screenShared = Boolean(msg.active);
+      this.hostDifundirEstado();
       return;
     }
 
@@ -7892,6 +7933,136 @@ class RepartidorGame {
       } catch {
         // Ignorar fallo puntual
       }
+    }
+  }
+
+  async alternarCompartirPantalla() {
+    if (this.online.mode !== 'player') return;
+    if (this.online.screenStream) {
+      this.detenerCompartirPantalla();
+      this.enviarAlHost({ type: 'screen_share_status', active: false });
+      this.actualizarEstadoCompartirPantalla('Pantalla no compartida. Puedes activarla de nuevo cuando quieras.', false);
+      return;
+    }
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      this.actualizarEstadoCompartirPantalla('Chrome y Brave requieren HTTPS o localhost para compartir pantalla.', false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      this.actualizarEstadoCompartirPantalla('La captura está bloqueada. Abre la sala en HTTPS o localhost.', false);
+      return;
+    }
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+      this.actualizarEstadoCompartirPantalla('Pulsa directamente este botón para abrir el selector de pantalla.', false);
+      return;
+    }
+    try {
+      // Chrome/Brave son más estrictos con las restricciones iniciales.
+      // Solicitamos la captura sin limitarla y optimizamos la pista después.
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: false,
+      });
+      const [videoTrack] = stream.getVideoTracks();
+      if (videoTrack?.applyConstraints) {
+        videoTrack.applyConstraints({ frameRate: { ideal: 15, max: 24 } }).catch(() => {});
+      }
+      if (this.online.mode !== 'player' || !this.online.peer) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      this.online.screenStream = stream;
+      const [track] = stream.getVideoTracks();
+      if (track) track.addEventListener('ended', () => {
+        if (this.online.screenStream === stream) {
+          this.detenerCompartirPantalla();
+          this.enviarAlHost({ type: 'screen_share_status', active: false });
+          this.actualizarEstadoCompartirPantalla('Compartición finalizada desde el navegador.', false);
+        }
+      });
+      this.online.screenCall = this.online.peer.call(`${PEER_ROOM_PREFIX}${this.online.roomCode}`, stream, {
+        metadata: { playerId: this.online.myId },
+      });
+      this.online.screenCall.on('close', () => { this.online.screenCall = null; });
+      this.online.screenCall.on('error', () => {
+        this.actualizarEstadoCompartirPantalla('No se pudo conectar con el administrador.', false);
+      });
+      this.enviarAlHost({ type: 'screen_share_status', active: true });
+      this.actualizarEstadoCompartirPantalla('Pantalla compartida con el administrador.', true);
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      const mensajes = {
+        NotAllowedError: 'Chrome/Brave bloquearon el permiso. Revisa el candado de la dirección y permite Captura de pantalla.',
+        InvalidStateError: 'La ventana perdió el foco. Pulsa Compartir pantalla otra vez.',
+        NotReadableError: 'El sistema no pudo capturar esa pantalla. Prueba seleccionando otra ventana o pestaña.',
+        NotFoundError: 'No hay ninguna pantalla disponible para compartir.',
+        TypeError: 'La captura no está disponible en este contexto. Usa HTTPS o localhost.',
+      };
+      const detalle = mensajes[error?.name] || `Error de captura${error?.name ? ` (${error.name})` : ''}.`;
+      this.actualizarEstadoCompartirPantalla(detalle, false);
+    }
+  }
+
+  detenerCompartirPantalla() {
+    if (this.online?.screenCall) {
+      try { this.online.screenCall.close(); } catch { /* Ignorar */ }
+      this.online.screenCall = null;
+    }
+    if (this.online?.screenStream) {
+      this.online.screenStream.getTracks().forEach((track) => track.stop());
+      this.online.screenStream = null;
+    }
+  }
+
+  actualizarEstadoCompartirPantalla(texto, activo) {
+    if (dom.playerScreenShareStatus) dom.playerScreenShareStatus.textContent = texto;
+    if (dom.btnShareScreen) {
+      dom.btnShareScreen.textContent = activo ? 'DEJAR DE COMPARTIR' : 'COMPARTIR PANTALLA';
+      dom.btnShareScreen.classList.toggle('screen-share-active', Boolean(activo));
+    }
+  }
+
+  hostRecibirPantalla(peerId, stream) {
+    if (this.online.mode !== 'host') return;
+    this.online.screenVideos.set(peerId, stream);
+    stream.getVideoTracks().forEach((track) => {
+      track.addEventListener('ended', () => this.hostPerderPantalla(peerId), { once: true });
+    });
+    this.renderPantallasHost();
+  }
+
+  hostPerderPantalla(peerId) {
+    if (this.online.screenVideos) this.online.screenVideos.delete(peerId);
+    this.renderPantallasHost();
+  }
+
+  renderPantallasHost() {
+    if (!dom.hostScreenGrid || !this.online || this.online.mode !== 'host') return;
+    dom.hostScreenGrid.innerHTML = '';
+    const entries = [...this.online.screenVideos.entries()];
+    if (dom.hostScreenCount) dom.hostScreenCount.textContent = `${entries.length} conectadas`;
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'screen-monitor-empty';
+      empty.textContent = 'Las pantallas autorizadas aparecerán aquí.';
+      dom.hostScreenGrid.appendChild(empty);
+      return;
+    }
+    for (const [peerId, stream] of entries) {
+      const player = this.online.players.find((item) => item.id === peerId);
+      const card = document.createElement('article');
+      card.className = 'screen-monitor-card';
+      const title = document.createElement('div');
+      title.className = 'screen-monitor-title';
+      title.textContent = player?.name || 'Jugador conectado';
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true;
+      video.srcObject = stream;
+      video.addEventListener('error', () => this.hostPerderPantalla(peerId), { once: true });
+      card.append(title, video);
+      dom.hostScreenGrid.appendChild(card);
     }
   }
 
